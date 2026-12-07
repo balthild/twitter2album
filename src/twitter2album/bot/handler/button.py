@@ -121,16 +121,8 @@ class ButtonResponder(ContextualResponder):
             # import
             case AskingImportAccount() if data.startswith("import:account:"):
                 await self.handle_import_account(data.removeprefix("import:account:"))
-            case Importing() as state if data == f"import:silent:{state.rid}":
-                await self.handle_import_silent(state)
-            case Importing() as state if data == f"import:caption:{state.rid}":
-                await self.handle_import_caption(state)
-            case Importing() as state if data == f"import:skip:{state.rid}":
-                await self.handle_import_skip(state)
-            case Importing() as state if data == f"import:unbookmark:{state.rid}":
-                await self.handle_import_unbookmark(state)
-            case Importing() as state if data == f"import:commit:{state.rid}":
-                await self.handle_import_commit(state)
+            case Importing() as state if data.startswith(f"import:{state.rid}:"):
+                await self.handle_import_actions(state, data)
 
             # leftover buttons from other import batches
             case _ if data.startswith("import:"):
@@ -185,43 +177,57 @@ class ButtonResponder(ContextualResponder):
 
         await self.import_advance(self.message.chat, self.user.state)
 
-    async def handle_import_silent(self, state: Importing):
+    async def handle_import_actions(self, state: Importing, data: str):
+        _, _, action, key = data.split(":")
+
+        match action:
+            case "silent":
+                await self.handle_import_silent(state, key)
+            case "caption":
+                await self.handle_import_caption(state, key)
+            case "skip":
+                await self.handle_import_skip(state, key)
+            case "unbookmark":
+                await self.handle_import_unbookmark(state, key)
+            case "commit":
+                await self.handle_import_commit(state, key)
+            case _:
+                raise StateException()
+
+    async def handle_import_silent(self, state: Importing, key: str):
         await self.message.edit_caption(
-            self.html_source(state.url),
+            self.html_source(state.posts[key].url),
             parse_mode=ParseMode.HTML,
-            reply_markup=self.markup_import(state),
+            reply_markup=self.markup_import(state, key),
         )
         await self.query.answer()
 
-    async def handle_import_caption(self, state: Importing):
-        post = await self.get_post(state.url)
+    async def handle_import_caption(self, state: Importing, key: str):
+        post = await self.get_post(state.posts[key].url)
 
         await self.message.edit_caption(
             self.html_caption(post),
             parse_mode=ParseMode.HTML,
-            reply_markup=self.markup_import(state),
+            reply_markup=self.markup_import(state, key),
         )
         await self.query.answer()
 
-    async def handle_import_skip(self, state: Importing):
-        self.mark_skipped(state.url)
+    async def handle_import_skip(self, state: Importing, key: str):
+        self.mark_skipped(state.posts[key].url)
+        await self.import_finish(self.message.chat, state, key, "Skipped")
 
-        await self.query.answer("Skipped")
-        await self.remove_buttons("Skipped")
-        await self.import_advance(self.message.chat, state)
+    async def handle_import_unbookmark(self, state: Importing, key: str):
+        url = state.posts[key].url
 
-    async def handle_import_unbookmark(self, state: Importing):
         try:
-            await self.twitter.remove_bookmark_of(state.handle, parse_tweet_id(state.url))
+            await self.twitter.remove_bookmark_of(state.handle, parse_tweet_id(url))
         except UserException as e:
-            logger.warning("Failed to unbookmark {}: {}", state.url, e)
+            logger.warning("Failed to unbookmark {}: {}", url, e)
             await self.query.answer("Failed to unbookmark", show_alert=True)
         else:
-            await self.query.answer("Unbookmarked")
-            await self.remove_buttons("Unbookmarked")
-            await self.import_advance(self.message.chat, state)
+            await self.import_finish(self.message.chat, state, key, "Unbookmarked")
 
-    async def handle_import_commit(self, state: Importing):
+    async def handle_import_commit(self, state: Importing, key: str):
         target = self.user.forward
         if target is None:
             await self.query.answer()
@@ -229,18 +235,17 @@ class ButtonResponder(ContextualResponder):
 
         chat = self.message.chat
         album = await self.get_album(self.message)
+        url = state.posts[key].url
 
         await self.bot.forward_messages(target, chat.id, [message.id for message in album])
-        self.mark_skipped(state.url)
+        self.mark_skipped(url)
 
         try:
-            await self.twitter.remove_bookmark_of(state.handle, parse_tweet_id(state.url))
+            await self.twitter.remove_bookmark_of(state.handle, parse_tweet_id(url))
         except UserException:
             await self.query.answer("Forwarded, but failed to unbookmark", show_alert=True)
         else:
-            await self.query.answer("Forwarded and unbookmarked")
-            await self.remove_buttons("Forwarded & Unbookmarked")
-            await self.import_advance(chat, state)
+            await self.import_finish(chat, state, key, "Forwarded & Unbookmarked")
 
     async def handle_import_leftover(self):
         await self.query.answer("These buttons are no longer relevant")
@@ -293,14 +298,26 @@ class ButtonResponder(ContextualResponder):
             if not media:
                 continue
 
-            state.url = url
-            state.multi = len(media) > 1
+            key = str(state.count)
+            state.count += 1
+            state.posts[key] = Importing.PostInfo(url=url, multi=len(media) > 1)
             self.user.state = state
             self.user.save()
 
-            await self.send_album(chat, post, media, self.markup_import(state))
+            await self.send_album(chat, post, media, self.markup_import(state, key))
 
             return
+
+    async def import_finish(self, chat: Chat, state: Importing, key: str, reason: str):
+        del state.posts[key]
+        self.user.state = state
+        self.user.save()
+
+        await self.query.answer(reason)
+        await self.remove_buttons(reason)
+
+        # if not state.batch:
+        await self.import_advance(chat, state)
 
     async def get_album(self, message: Message) -> list[Message]:
         """

@@ -232,24 +232,27 @@ class ContextualResponder(ABC):
             ],
         ])
 
-    def markup_import(self, state: Importing) -> InlineKeyboardMarkup:
+    def markup_import(self, state: Importing, key: str) -> InlineKeyboardMarkup:
         def buttons() -> Iterator[list[InlineKeyboardButton]]:
-            if state.multi:
+            def data(action: str) -> str:
+                return f"import:{state.rid}:{action}:{key}"
+
+            if state.posts[key].multi:
                 yield [
-                    InlineKeyboardButton("Pick", switch_inline_query_current_chat="/pick "),
+                    InlineKeyboardButton("Pick", switch_inline_query_current_chat=f"/pick {key} "),
                     InlineKeyboardButton("Combine (TODO)", callback_data="noop"),
                 ]
 
             yield [
-                InlineKeyboardButton("Silent", callback_data=f"import:silent:{state.rid}"),
-                InlineKeyboardButton("Caption", callback_data=f"import:caption:{state.rid}"),
+                InlineKeyboardButton("Silent", callback_data=data("silent")),
+                InlineKeyboardButton("Caption", callback_data=data("caption")),
             ]
             yield [
-                InlineKeyboardButton("Skip", callback_data=f"import:skip:{state.rid}"),
-                InlineKeyboardButton("Unbookmark", callback_data=f"import:unbookmark:{state.rid}"),
+                InlineKeyboardButton("Skip", callback_data=data("skip")),
+                InlineKeyboardButton("Unbookmark", callback_data=data("unbookmark")),
             ]
             yield [
-                InlineKeyboardButton("Forward & Unbookmark", callback_data=f"import:commit:{state.rid}"),
+                InlineKeyboardButton("Forward & Unbookmark", callback_data=data("commit")),
             ]
 
         return InlineKeyboardMarkup([*buttons()])

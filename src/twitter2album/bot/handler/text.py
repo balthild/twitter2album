@@ -227,8 +227,8 @@ class TextResponder(ContextualResponder):
             case AskingImportAccount():
                 await self.notify("Pick an account with the buttons above, or /cancel")
 
-            case Importing() as state if parts[0] == "/pick":
-                await self.handle_import_pick(state, parts[1:])
+            case Importing() as state if parts[0] == "/pick" and len(parts) >= 2:
+                await self.handle_import_pick(state, parts[1], parts[2:])
 
             case Importing():
                 await self.notify("Import is in progress. Use the buttons, or /cancel")
@@ -280,13 +280,16 @@ class TextResponder(ContextualResponder):
             f"Logged in to {C.platforms[state.platform]} as {state.handle}",
         )
 
-    async def handle_import_pick(self, state: Importing, pick: Sequence[str]):
-        post = await self.get_post(state.url)
+    async def handle_import_pick(self, state: Importing, key: str, pick: Sequence[str]):
+        if key not in state.posts:
+            raise UserException(f"Unknown post key `{key}`")
+
+        post = await self.get_post(state.posts[key].url)
         media = await self.get_media(post)
 
         subset = self.pick_media(media, pick)
 
-        await self.send_album(self.message.chat, post, subset, self.markup_import(state))
+        await self.send_album(self.message.chat, post, subset, self.markup_import(state, key))
 
     async def handle_url(self, url: str, pick: Sequence[str] = ()):
         post = await self.get_post(url)

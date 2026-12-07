@@ -14,6 +14,8 @@ is the class name: `{'AskingLoginHandle': {'platform': 'twitter'}}`. Renaming a
 class therefore stops records written before the rename from loading.
 """
 
+from dataclasses import dataclass, field
+
 import serde
 
 type State = (
@@ -67,5 +69,10 @@ class AskingImportAccount:
 class Importing:
     rid: str
     handle: str = ""
-    url: str = ""
-    multi: bool = False
+    count: int = 0
+    posts: dict[str, PostInfo] = field(default_factory=dict)
+
+    @dataclass
+    class PostInfo:
+        url: str
+        multi: bool
