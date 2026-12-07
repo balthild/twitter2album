@@ -194,7 +194,12 @@ class ButtonResponder(ContextualResponder):
         self.user.save()
 
         await self.query.answer()
-        await self.message.edit_text(f"Importing bookmarks of {state.handle}")
+        await self.message.edit_text(
+            "\n".join([
+                f"Importing bookmarks of {state.handle}",
+                f"Batch mode: {batch}",
+            ])
+        )
 
         if not batch:
             await self.import_advance(self.message.chat, self.user.state)
@@ -368,7 +373,7 @@ class ButtonResponder(ContextualResponder):
 
         try:
             if reason:
-                button = InlineKeyboardButton(reason, callback_data="noop")
+                button = InlineKeyboardButton(f"✅ {reason}", callback_data="noop")
                 await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup([[button]]))
             else:
                 await message.edit_reply_markup()
