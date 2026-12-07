@@ -30,6 +30,7 @@ type State = (
     | AskingForwardChat
     # import
     | AskingImportAccount
+    | AskingImportBatch
     | Importing
 )
 
@@ -66,9 +67,16 @@ class AskingImportAccount:
 
 
 @serde.serde
+class AskingImportBatch:
+    rid: str
+    handle: str = ""
+
+
+@serde.serde
 class Importing:
     rid: str
     handle: str = ""
+    batch: bool = False
     count: int = 0
     posts: dict[str, PostInfo] = field(default_factory=dict)
 

@@ -14,6 +14,7 @@ from twitter2album.const import C
 from twitter2album.db.skip import Skip
 from twitter2album.db.state import (
     AskingImportAccount,
+    AskingImportBatch,
     AskingLoginHandle,
     AskingLoginPlatform,
     AskingLogoutAccount,
@@ -121,8 +122,10 @@ class ButtonResponder(ContextualResponder):
             # import
             case AskingImportAccount() if data.startswith("import:account:"):
                 await self.handle_import_account(data.removeprefix("import:account:"))
+            case AskingImportBatch() as state if data.startswith("import:batch:"):
+                await self.handle_import_batch(state, data.removeprefix("import:batch:"))
             case Importing() as state if data.startswith(f"import:{state.rid}:"):
-                await self.handle_import_actions(state, data)
+                await self.handle_import_actions(state, data.removeprefix(f"import:{state.rid}:"))
 
             # leftover buttons from other import batches
             case _ if data.startswith("import:"):
@@ -169,16 +172,43 @@ class ButtonResponder(ContextualResponder):
         rid = uuid4().hex
         self.ctx.cache.gen.put(rid, self.twitter.bookmarks_of(handle))
 
-        self.user.state = Importing(handle=handle, rid=rid)
+        self.user.state = AskingImportBatch(rid=rid, handle=handle)
         self.user.save()
 
         await self.query.answer()
-        await self.message.edit_text(f"Importing bookmarks of {handle}")
+        await self.message.edit_text(
+            f"Importing bookmarks of {handle}",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("Normal", callback_data="import:batch:false")],
+                [InlineKeyboardButton("Batch", callback_data="import:batch:true")],
+            ]),
+        )
 
-        await self.import_advance(self.message.chat, self.user.state)
+    async def handle_import_batch(self, state: AskingImportBatch, data: str):
+        if data not in ("false", "true"):
+            raise StateException("/import")
+
+        batch = data == "true"
+
+        self.user.state = Importing(rid=state.rid, handle=state.handle, batch=batch)
+        self.user.save()
+
+        await self.query.answer()
+        await self.message.edit_text(f"Importing bookmarks of {state.handle}")
+
+        if not batch:
+            await self.import_advance(self.message.chat, self.user.state)
+            return
+
+        try:
+            while True:
+                await self.import_advance(self.message.chat, self.user.state)
+        except Exception:
+            await self.message.reply("Exception occurred, likely due to twitter rate limit.")
+            raise
 
     async def handle_import_actions(self, state: Importing, data: str):
-        _, _, action, key = data.split(":")
+        action, key = data.split(":")
 
         match action:
             case "silent":
@@ -277,7 +307,7 @@ class ButtonResponder(ContextualResponder):
                 tweet = await anext(generator)
             except StopAsyncIteration:
                 await self.ctx.cache.gen.discard(state.rid)
-                self.user.reset_state()
+                self.user.state = None
                 self.user.save()
                 await self.bot.send_message(chat.id, "No more bookmarks")
                 return
@@ -301,6 +331,7 @@ class ButtonResponder(ContextualResponder):
             key = str(state.count)
             state.count += 1
             state.posts[key] = Importing.PostInfo(url=url, multi=len(media) > 1)
+
             self.user.state = state
             self.user.save()
 

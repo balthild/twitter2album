@@ -40,6 +40,3 @@ class User(Model):
     @property
     def idle(self) -> bool:
         return self.state is None
-
-    def reset_state(self):
-        self.state = None
