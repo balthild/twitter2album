@@ -25,10 +25,11 @@ from pyrogram.types import (
     Message,
 )
 
-from twitter2album.api import AbstractPost, BskyClient, TwitterClient
+from twitter2album.api import AbstractPost, BskyClient, TweetEx, TwitterClient
 from twitter2album.bot.context import Context
 from twitter2album.bot.types import Account
 from twitter2album.const import C
+from twitter2album.db.skip import Skip
 from twitter2album.db.state import Importing
 from twitter2album.db.user import User
 from twitter2album.error import AbortException, StateException, UserException
@@ -221,6 +222,53 @@ class ContextualResponder(ABC):
                     raise UserException("Failed to send media")
                 return album
 
+    async def import_advance(self, chat: Chat, state: Importing):
+        """
+        Send the next bookmark worth showing, passing over the rest.
+        """
+
+        generator = self.ctx.cache.gen.get(state.rid)
+        if generator is None:
+            generator = self.twitter.bookmarks_of(state.handle)
+            self.ctx.cache.gen.put(state.rid, generator)
+
+        while True:
+            try:
+                tweet = await anext(generator)
+            except StopAsyncIteration:
+                await self.ctx.cache.gen.discard(state.rid)
+                self.user.state = None
+                self.user.save()
+                await self.bot.send_message(chat.id, "No more bookmarks")
+                return
+
+            post = TweetEx(tweet)
+            url = post.url()
+
+            if self.is_skipped(url):
+                continue
+
+            try:
+                media = await self.get_media(post)
+            except UserException as e:
+                # One unrenderable post should not abandon a whole run.
+                await self.notify(f"Failed to get media for post {url}\n{e}")
+                continue
+
+            if not media:
+                continue
+
+            key = str(state.count)
+            state.count += 1
+            state.posts[key] = Importing.PostInfo(url=url, multi=len(media) > 1)
+
+            self.user.state = state
+            self.user.save()
+
+            await self.send_album(chat, post, media, self.markup_import(state, key))
+
+            return
+
     def markup_manual(self):
         return InlineKeyboardMarkup([
             [
@@ -266,3 +314,12 @@ class ContextualResponder(ABC):
 
     def html_source(self, url: str) -> str:
         return f'<a href="{url}">source</a>'
+
+    def is_skipped(self, url: str) -> bool:
+        return Skip.find(self.user._id, url) is not None
+
+    def mark_skipped(self, url: str):
+        Skip.add(self.user._id, url)
+
+    def unmark_skipped(self, url: str):
+        Skip.remove(self.user._id, url)

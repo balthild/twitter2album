@@ -230,6 +230,9 @@ class TextResponder(ContextualResponder):
             case Importing() as state if parts[0] == "/pick" and len(parts) >= 2:
                 await self.handle_import_pick(state, parts[1], parts[2:])
 
+            case Importing() as state if parts[0] == "/continue" and state.batch:
+                await self.handle_import_continue(state)
+
             case Importing():
                 await self.notify("Import is in progress. Use the buttons, or /cancel")
 
@@ -290,6 +293,10 @@ class TextResponder(ContextualResponder):
         subset = self.pick_media(media, pick)
 
         await self.send_album(self.message.chat, post, subset, self.markup_import(state, key))
+
+    async def handle_import_continue(self, state: Importing):
+        for _ in range(50):
+            await self.import_advance(self.message.chat, state)
 
     async def handle_url(self, url: str, pick: Sequence[str] = ()):
         post = await self.get_post(url)
