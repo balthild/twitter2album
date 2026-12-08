@@ -248,7 +248,7 @@ class ContextualResponder(ABC):
             if state.batch and post.multi():
                 continue
 
-            if self.is_skipped(url):
+            if Skip.has(self.user, url):
                 await self.notify(f"Skipping {url}")
                 continue
 
@@ -324,12 +324,3 @@ class ContextualResponder(ABC):
 
     def html_source(self, url: str) -> str:
         return f'<a href="{url}">source</a>'
-
-    def is_skipped(self, url: str) -> bool:
-        return Skip.find(self.user._id, url) is not None
-
-    def mark_skipped(self, url: str):
-        Skip.add(self.user._id, url)
-
-    def unmark_skipped(self, url: str):
-        Skip.remove(self.user._id, url)

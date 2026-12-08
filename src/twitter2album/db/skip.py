@@ -1,8 +1,9 @@
-from typing import ClassVar, Self
+from typing import ClassVar
 
 import serde
 
 from .model import Model
+from .user import User
 
 
 @serde.serde
@@ -22,13 +23,13 @@ class Skip(Model):
         return f"{user}:{url}"
 
     @classmethod
-    def find(cls, user: int, url: str) -> Self | None:
-        return cls.one({"_id": cls.key(user, url)})
+    def has(cls, user: User, url: str) -> bool:
+        return cls.one({"_id": cls.key(user._id, url)}) is not None
 
     @classmethod
-    def add(cls, user: int, url: str) -> Self:
-        return cls(_id=cls.key(user, url)).save()
+    def add(cls, user: User, url: str):
+        cls(_id=cls.key(user._id, url)).save()
 
     @classmethod
-    def remove(cls, user: int, url: str):
-        cls(_id=cls.key(user, url)).delete()
+    def remove(cls, user: User, url: str):
+        cls(_id=cls.key(user._id, url)).delete()

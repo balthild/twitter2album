@@ -11,6 +11,7 @@ from pyrogram.types import CallbackQuery, Chat, InlineKeyboardButton, InlineKeyb
 from twitter2album.api import parse_tweet_id
 from twitter2album.bot.context import Context
 from twitter2album.const import C
+from twitter2album.db.skip import Skip
 from twitter2album.db.state import (
     AskingImportAccount,
     AskingImportBatch,
@@ -109,7 +110,7 @@ class ButtonResponder(ContextualResponder):
         album = await self.get_album(self.message)
 
         await self.bot.forward_messages(target, chat.id, [message.id for message in album])
-        self.mark_skipped(url)
+        Skip.add(self.user, url)
 
         await self.query.answer("Forwarded")
         await self.remove_buttons("Forwarded")
@@ -245,7 +246,7 @@ class ButtonResponder(ContextualResponder):
         await self.query.answer()
 
     async def handle_import_skip(self, state: Importing, key: str):
-        self.mark_skipped(state.posts[key].url)
+        Skip.add(self.user, state.posts[key].url)
         await self.import_finish(self.message.chat, state, key, "Skipped")
 
     async def handle_import_unbookmark(self, state: Importing, key: str):
@@ -270,7 +271,7 @@ class ButtonResponder(ContextualResponder):
         url = state.posts[key].url
 
         await self.bot.forward_messages(target, chat.id, [message.id for message in album])
-        self.mark_skipped(url)
+        Skip.add(self.user, url)
 
         try:
             await self.twitter.remove_bookmark_of(state.handle, parse_tweet_id(url))
