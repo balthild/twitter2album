@@ -200,11 +200,9 @@ class ButtonResponder(ContextualResponder):
             ])
         )
 
-        if not batch:
-            await self.import_advance(self.message.chat, self.user.state)
-            return
-
-        for _ in range(50):
+        if batch:
+            await self.import_batch(self.message.chat, self.user.state)
+        else:
             await self.import_advance(self.message.chat, self.user.state)
 
     async def handle_import_actions(self, state: Importing, data: str):

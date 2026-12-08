@@ -295,8 +295,7 @@ class TextResponder(ContextualResponder):
         await self.send_album(self.message.chat, post, subset, self.markup_import(state, key))
 
     async def handle_import_continue(self, state: Importing):
-        for _ in range(50):
-            await self.import_advance(self.message.chat, state)
+        await self.import_batch(self.message.chat, state)
 
     async def handle_url(self, url: str, pick: Sequence[str] = ()):
         post = await self.get_post(url)

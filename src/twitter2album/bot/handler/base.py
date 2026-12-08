@@ -273,6 +273,12 @@ class ContextualResponder(ABC):
 
             return
 
+    async def import_batch(self, chat: Chat, state: Importing):
+        for _ in range(50):
+            await self.import_advance(chat, state)
+
+        await self.notify("Paused on batch size of 50. You can /continue or /cancel.")
+
     def markup_manual(self):
         return InlineKeyboardMarkup([
             [
