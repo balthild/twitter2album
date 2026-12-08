@@ -245,7 +245,11 @@ class ContextualResponder(ABC):
             post = TweetEx(tweet)
             url = post.url()
 
+            if state.batch and post.multi():
+                continue
+
             if self.is_skipped(url):
+                await self.notify(f"Skipping {url}")
                 continue
 
             try:

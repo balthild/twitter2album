@@ -200,6 +200,10 @@ class TweetEx(AbstractPost):
 
         return content
 
+    def multi(self):
+        media = self.inner.media
+        return len(media.photos) + len(media.videos) + len(media.animated) > 1
+
     def photos(self):
         return [photo.url for photo in self.inner.media.photos]
 
