@@ -6,7 +6,7 @@ from loguru import logger
 from pyrogram.enums import MessageEntityType, ParseMode
 from pyrogram.errors.rpc_error import RPCError
 from pyrogram.handlers import CallbackQueryHandler
-from pyrogram.types import CallbackQuery, Chat, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, Chat, InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Message
 
 from twitter2album.api import parse_tweet_id
 from twitter2album.bot.context import Context
@@ -51,7 +51,11 @@ class ButtonResponder(ContextualResponder):
         raise StateException()
 
     async def notify(self, text: str):
-        await self.query.message.reply(text, parse_mode=ParseMode.MARKDOWN)
+        await self.query.message.reply(
+            text,
+            parse_mode=ParseMode.MARKDOWN,
+            link_preview_options=LinkPreviewOptions(is_disabled=True),
+        )
 
     async def handle(self):
         if self.skipped(self.message.chat):

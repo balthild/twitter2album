@@ -13,6 +13,7 @@ from pyrogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     KeyboardButtonRequestChat,
+    LinkPreviewOptions,
     Message,
     ReplyKeyboardMarkup,
 )
@@ -51,7 +52,11 @@ class TextResponder(ContextualResponder):
         return self.message.text or ""
 
     async def notify(self, text: str):
-        await self.message.reply(text, parse_mode=ParseMode.MARKDOWN)
+        await self.message.reply(
+            text,
+            parse_mode=ParseMode.MARKDOWN,
+            link_preview_options=LinkPreviewOptions(is_disabled=True),
+        )
 
     async def handle(self):
         if not self.text:

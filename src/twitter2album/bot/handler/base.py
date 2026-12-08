@@ -277,7 +277,7 @@ class ContextualResponder(ABC):
         for _ in range(50):
             await self.import_advance(chat, state)
 
-        await self.notify("Paused on batch size of 50. You can /continue or /cancel.")
+        await self.notify("Paused on batch size of 50. You can /continue or /cancel")
 
     def markup_manual(self):
         return InlineKeyboardMarkup([
