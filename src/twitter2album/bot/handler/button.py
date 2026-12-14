@@ -297,9 +297,8 @@ class ButtonResponder(ContextualResponder):
         raise UserException("Cannot find post source. Please send the source URL again")
 
     async def import_finish(self, chat: Chat, state: Importing, key: str, reason: str):
-        del state.posts[key]
-        self.user.state = state
-        self.user.save()
+        with self.import_update(state):
+            del state.posts[key]
 
         await self.query.answer(reason)
         await self.remove_buttons(reason)

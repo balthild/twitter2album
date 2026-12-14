@@ -1,8 +1,7 @@
-from __future__ import annotations
-
 import traceback
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Iterator, Sequence
+from contextlib import contextmanager
 from functools import cached_property
 from typing import Final
 from urllib.parse import urlparse
@@ -222,6 +221,28 @@ class ContextualResponder(ABC):
                     raise UserException("Failed to send media")
                 return album
 
+    @contextmanager
+    def import_update(self, state: Importing):
+        """
+        WARNING: do not `await` during update.
+        """
+
+        if state is not self.user.state:
+            raise UserException("Invalid state.")
+
+        fresh = User.resolve(self.user._id)
+        if not isinstance(fresh.state, Importing):
+            raise UserException("Invalid state.")
+        if fresh.state.rid != state.rid:
+            raise UserException("Invalid state.")
+
+        state.count = fresh.state.count
+        state.posts = fresh.state.posts
+
+        yield
+
+        self.user.save()
+
     async def import_advance(self, chat: Chat, state: Importing):
         """
         Send the next bookmark worth showing, passing over the rest.
@@ -262,12 +283,10 @@ class ContextualResponder(ABC):
             if not media:
                 continue
 
-            key = str(state.count)
-            state.count += 1
-            state.posts[key] = Importing.PostInfo(url=url, multi=len(media) > 1)
-
-            self.user.state = state
-            self.user.save()
+            with self.import_update(state):
+                key = str(state.count)
+                state.count += 1
+                state.posts[key] = Importing.PostInfo(url=url, multi=len(media) > 1)
 
             await self.send_album(chat, post, media, self.markup_import(state, key))
 
