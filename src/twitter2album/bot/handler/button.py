@@ -1,6 +1,6 @@
+import secrets
 from functools import cached_property
 from typing import Final
-from uuid import uuid4
 
 from loguru import logger
 from pyrogram.enums import MessageEntityType, ParseMode
@@ -173,7 +173,7 @@ class ButtonResponder(ContextualResponder):
         if handle not in await self.twitter.handles():
             raise StateException("/import")
 
-        rid = uuid4().hex
+        rid = secrets.token_urlsafe(9)
         self.ctx.cache.gen.put(rid, self.twitter.bookmarks_of(handle))
 
         self.user.state = AskingImportBatch(rid=rid, handle=handle)
